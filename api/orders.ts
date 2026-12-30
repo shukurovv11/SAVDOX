@@ -1,11 +1,11 @@
-import { parseJsonBody, type ApiRequest, type ApiResponse } from './_lib/http';
-import { formatUzs, getDeliverySettings } from './_lib/settings';
-import { getSupabaseAdmin } from './_lib/supabaseAdmin';
+import { parseJsonBody, type ApiRequest, type ApiResponse } from './_lib/http.js';
+import { formatUzs, getDeliverySettings } from './_lib/settings.js';
+import { getSupabaseAdmin } from './_lib/supabaseAdmin.js';
 import {
   escapeHtml,
   sendTelegramLocation,
   sendTelegramMessage,
-} from './_lib/telegram';
+} from './_lib/telegram.js';
 
 type PaymentMethod = 'cash' | 'card_on_delivery' | 'card_prepay';
 
@@ -151,7 +151,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
   if (productsError) {
     console.error('products lookup error:', productsError);
-    res.status(500).json({ error: "Mahsulotlarni tekshirishda xatolik yuz berdi." });
+    res.status(500).json({
+      error: `Mahsulotlarni tekshirishda xatolik: ${productsError.message}`,
+    });
     return;
   }
 
@@ -256,7 +258,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
   if (orderError || !createdOrder) {
     console.error('order insert error:', orderError);
-    res.status(500).json({ error: "Buyurtmani saqlashda xatolik yuz berdi." });
+    res.status(500).json({
+      error: `Buyurtmani saqlashda xatolik: ${orderError?.message || "noma'lum xato"}`,
+    });
     return;
   }
 
@@ -269,15 +273,29 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   if (itemsError) {
     console.error('order_items insert error:', itemsError);
     await supabase.from('orders').delete().eq('id', createdOrder.id);
-    res.status(500).json({ error: "Buyurtma tarkibini saqlashda xatolik yuz berdi." });
+    res.status(500).json({
+      error: `Buyurtma tarkibini saqlashda xatolik: ${itemsError.message}`,
+    });
     return;
   }
 
   // 5. Telegram xabarnomalar (admin + do'konchilar)
-  const adminChatId = (process.env.ADMIN_CHAT_ID || '').trim();
-  const hasBotToken = Boolean((process.env.TELEGRAM_BOT_TOKEN || '').trim());
+  const adminChatId = (process.env.ADMIN_CHAT_ID || '').trim().replace(/^["']|["']$/g, '');
+  const hasBotToken = Boolean(
+    (process.env.TELEGRAM_BOT_TOKEN || '').trim().replace(/^["']|["']$/g, ''),
+  );
+  const warnings: string[] = [];
+  let adminNotified = false;
 
-  if (hasBotToken && adminChatId) {
+  if (!hasBotToken) {
+    const msg = "TELEGRAM_BOT_TOKEN o'rnatilmagan";
+    console.error('Admin notification skipped:', msg);
+    warnings.push(msg);
+  } else if (!adminChatId) {
+    const msg = "ADMIN_CHAT_ID o'rnatilmagan";
+    console.error('Admin notification skipped:', msg);
+    warnings.push(msg);
+  } else {
     const itemsText = orderItemRows
       .map((item) => {
         const storeName = storeMap.get(item.store_id)?.name ?? "Do'kon";
@@ -311,7 +329,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       .filter((line) => line !== null)
       .join('\n');
 
-    await sendTelegramMessage(adminChatId, adminMessage, [
+    const adminSendRes = await sendTelegramMessage(adminChatId, adminMessage, [
       [
         { text: '✅ Qabul qildim', callback_data: `adm:accepted:${createdOrder.id}` },
         { text: "🛵 Yo'lda", callback_data: `adm:delivering:${createdOrder.id}` },
@@ -322,8 +340,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       ],
     ]);
 
+    if (adminSendRes.ok) {
+      adminNotified = true;
+    } else {
+      const msg = `Telegram admin xabari yuborilmadi (${adminSendRes.status ?? 'err'}): ${
+        adminSendRes.error || "noma'lum xato"
+      }`;
+      console.error('Admin sendMessage failed:', msg);
+      warnings.push(msg);
+    }
+
     if (lat !== null && lng !== null) {
-      await sendTelegramLocation(adminChatId, lat, lng);
+      const locRes = await sendTelegramLocation(adminChatId, lat, lng);
+      if (!locRes.ok) {
+        console.error('Admin sendLocation failed:', locRes.error);
+      }
     }
   }
 
@@ -356,7 +387,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
         .filter((line) => line !== null)
         .join('\n');
 
-      await sendTelegramMessage(store.telegram_chat_id, merchantMsg, [
+      const merchRes = await sendTelegramMessage(store.telegram_chat_id, merchantMsg, [
         [
           {
             text: '✅ Tayyor',
@@ -364,6 +395,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
           },
         ],
       ]);
+      if (!merchRes.ok) {
+        console.error(`Merchant (${store.name}) sendMessage failed:`, merchRes.error);
+      }
     }
   }
 
@@ -385,5 +419,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       unitPrice: i.unit_price,
       qty: i.qty,
     })),
+    adminNotified,
+    ...(warnings.length > 0 ? { telegramWarning: warnings.join(' | ') } : {}),
   });
 }

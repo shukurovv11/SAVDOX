@@ -172,7 +172,7 @@ export function MerchantPage() {
 
   return (
     <div className="min-h-screen pb-24">
-      <header className="sticky top-0 z-30 border-b app-border bg-[var(--bg)]/90 backdrop-blur-md">
+      <header className="app-safe-header sticky top-0 z-30 border-b app-border bg-[var(--bg)]/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-lg items-center justify-between gap-2 px-4">
           <div className="min-w-0">
             <h1 className="truncate text-sm font-extrabold">

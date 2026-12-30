@@ -1,10 +1,17 @@
-import { formatUzs } from './settings';
+import { formatUzs } from './settings.js';
 
 export interface InlineKeyboardButton {
   text: string;
   callback_data?: string;
   url?: string;
   web_app?: { url: string };
+}
+
+export interface TelegramCallResult<T = unknown> {
+  ok: boolean;
+  result?: T;
+  error?: string;
+  status?: number;
 }
 
 export function escapeHtml(input: string): string {
@@ -16,16 +23,19 @@ export function escapeHtml(input: string): string {
 }
 
 function getBotToken(): string | null {
-  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim().replace(/^["']|["']$/g, '');
   return token.length > 0 ? token : null;
 }
 
 async function callTelegram<T = unknown>(
   method: string,
   payload: Record<string, unknown>,
-): Promise<T | null> {
+): Promise<TelegramCallResult<T>> {
   const token = getBotToken();
-  if (!token) return null;
+  if (!token) {
+    console.error(`Telegram API [${method}]: TELEGRAM_BOT_TOKEN o'rnatilmagan.`);
+    return { ok: false, error: "TELEGRAM_BOT_TOKEN o'rnatilmagan." };
+  }
 
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
@@ -35,17 +45,28 @@ async function callTelegram<T = unknown>(
     });
 
     const data = (await response.json().catch(() => null)) as
-      | { ok?: boolean; result?: T; description?: string }
+      | { ok?: boolean; result?: T; description?: string; error_code?: number }
       | null;
 
     if (!response.ok || !data?.ok) {
-      console.error(`Telegram API [${method}] xatosi:`, data?.description ?? response.status);
-      return null;
+      const desc = data?.description || response.statusText || `HTTP ${response.status}`;
+      console.error(`Telegram API [${method}] xatosi:`, {
+        httpStatus: response.status,
+        errorCode: data?.error_code,
+        description: desc,
+        chatId: payload.chat_id,
+      });
+      return {
+        ok: false,
+        status: data?.error_code ?? response.status,
+        error: desc,
+      };
     }
-    return data.result ?? null;
+    return { ok: true, result: data.result };
   } catch (err) {
-    console.error(`Telegram API [${method}] ulanish xatosi:`, err);
-    return null;
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Telegram API [${method}] ulanish xatosi:`, message);
+    return { ok: false, error: message };
   }
 }
 
@@ -53,7 +74,7 @@ export async function sendTelegramMessage(
   chatId: string | number,
   text: string,
   inlineKeyboard?: InlineKeyboardButton[][],
-): Promise<void> {
+): Promise<TelegramCallResult> {
   const payload: Record<string, unknown> = {
     chat_id: chatId,
     text,
@@ -63,15 +84,15 @@ export async function sendTelegramMessage(
   if (inlineKeyboard && inlineKeyboard.length > 0) {
     payload.reply_markup = { inline_keyboard: inlineKeyboard };
   }
-  await callTelegram('sendMessage', payload);
+  return callTelegram('sendMessage', payload);
 }
 
 export async function sendTelegramLocation(
   chatId: string | number,
   latitude: number,
   longitude: number,
-): Promise<void> {
-  await callTelegram('sendLocation', {
+): Promise<TelegramCallResult> {
+  return callTelegram('sendLocation', {
     chat_id: chatId,
     latitude,
     longitude,

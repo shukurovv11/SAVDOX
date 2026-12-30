@@ -1,5 +1,5 @@
-import { MessageCircle, Search, Snowflake, Sparkles, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { MessageCircle, RefreshCw, Search, Snowflake, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CustomerLayout } from '../components/CustomerLayout';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { OpenStatusBanner } from '../components/OpenStatusBanner';
@@ -27,6 +27,12 @@ export function HomePage() {
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState<HomeFilterKey>('all');
 
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retryLoad = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -39,9 +45,13 @@ export function HomePage() {
         setProducts(productsRes.products);
         setIsDemo(storesRes.isDemo || productsRes.isDemo);
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return;
-        setError("Ma'lumotlarni yuklab bo'lmadi. Qayta urinib ko'ring.");
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : "Katalogni yuklab bo'lmadi. Qayta urinib ko'ring.",
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -50,7 +60,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   const storeMap = useMemo(() => {
     const map = new Map<string, Store>();
@@ -181,8 +191,16 @@ export function HomePage() {
         {loading ? (
           <LoadingSpinner label="Katalog yuklanmoqda..." />
         ) : error ? (
-          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-center text-xs text-rose-400">
-            {error}
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-4 text-center space-y-3">
+            <p className="text-xs text-rose-400 break-words">{error}</p>
+            <button
+              type="button"
+              onClick={retryLoad}
+              className="app-accent-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Qayta urinish
+            </button>
           </div>
         ) : (
           <>

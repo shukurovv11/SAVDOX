@@ -198,7 +198,7 @@ export function AdminPage() {
 
   return (
     <div className="min-h-screen pb-24">
-      <header className="sticky top-0 z-30 border-b app-border bg-[var(--bg)]/90 backdrop-blur-md">
+      <header className="app-safe-header sticky top-0 z-30 border-b app-border bg-[var(--bg)]/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-2 px-4">
           <div>
             <h1 className="text-sm font-extrabold">{appConfig.brandName} Admin</h1>

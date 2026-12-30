@@ -8,6 +8,13 @@ interface TelegramUser {
   language_code?: string;
 }
 
+interface TelegramWebAppSafeArea {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}
+
 interface TelegramWebAppInstance {
   initData?: string;
   initDataUnsafe?: {
@@ -15,9 +22,10 @@ interface TelegramWebAppInstance {
   };
   colorScheme?: 'light' | 'dark';
   themeParams?: Record<string, string | undefined>;
+  safeAreaInset?: TelegramWebAppSafeArea;
+  contentSafeAreaInset?: TelegramWebAppSafeArea;
   ready?: () => void;
   expand?: () => void;
-  requestFullscreen?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   openTelegramLink?: (url: string) => void;
@@ -58,6 +66,32 @@ function applyThemeVars(tg: TelegramWebAppInstance | undefined): void {
   }
 }
 
+function applySafeAreaVars(tg: TelegramWebAppInstance | undefined): void {
+  if (!tg) return;
+  const root = document.documentElement;
+  if (typeof tg.safeAreaInset?.top === 'number') {
+    root.style.setProperty('--tg-safe-area-inset-top', `${Math.max(0, tg.safeAreaInset.top)}px`);
+  }
+  if (typeof tg.safeAreaInset?.bottom === 'number') {
+    root.style.setProperty(
+      '--tg-safe-area-inset-bottom',
+      `${Math.max(0, tg.safeAreaInset.bottom)}px`,
+    );
+  }
+  if (typeof tg.contentSafeAreaInset?.top === 'number') {
+    root.style.setProperty(
+      '--tg-content-safe-area-inset-top',
+      `${Math.max(0, tg.contentSafeAreaInset.top)}px`,
+    );
+  }
+  if (typeof tg.contentSafeAreaInset?.bottom === 'number') {
+    root.style.setProperty(
+      '--tg-content-safe-area-inset-bottom',
+      `${Math.max(0, tg.contentSafeAreaInset.bottom)}px`,
+    );
+  }
+}
+
 export function useTelegram() {
   const [tg, setTg] = useState<TelegramWebAppInstance | undefined>(() =>
     typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined,
@@ -79,11 +113,8 @@ export function useTelegram() {
     try {
       webApp.ready?.();
       webApp.expand?.();
-      // Yangi Telegram mijozlarda fullscreen xatosiz qo'llanishi uchun try/catch
-      if (typeof webApp.requestFullscreen === 'function' && webApp.initData) {
-        webApp.requestFullscreen();
-      }
       applyThemeVars(webApp);
+      applySafeAreaVars(webApp);
       if (webApp.themeParams?.bg_color) {
         webApp.setBackgroundColor?.(webApp.themeParams.bg_color);
         webApp.setHeaderColor?.(webApp.themeParams.bg_color);
@@ -99,9 +130,17 @@ export function useTelegram() {
       }
     };
 
+    const handleSafeAreaChanged = () => {
+      applySafeAreaVars(webApp);
+    };
+
     webApp.onEvent?.('themeChanged', handleThemeChanged);
+    webApp.onEvent?.('safeAreaChanged', handleSafeAreaChanged);
+    webApp.onEvent?.('contentSafeAreaChanged', handleSafeAreaChanged);
     return () => {
       webApp.offEvent?.('themeChanged', handleThemeChanged);
+      webApp.offEvent?.('safeAreaChanged', handleSafeAreaChanged);
+      webApp.offEvent?.('contentSafeAreaChanged', handleSafeAreaChanged);
     };
   }, []);
 

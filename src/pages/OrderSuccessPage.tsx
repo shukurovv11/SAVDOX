@@ -109,6 +109,18 @@ export function OrderSuccessPage() {
           </div>
         </section>
 
+        {/* Telegram xabarnoma ogohlantirishi (agar bazaga saqlanib, xabar ketmagan bo'lsa) */}
+        {order.telegramWarning && (
+          <div className="rounded-2xl border border-amber-500/35 bg-amber-500/12 p-3.5 text-xs text-amber-300">
+            <p className="font-semibold">
+              Buyurtma bazada saqlandi (#{order.orderNumber})
+            </p>
+            <p className="mt-1 opacity-90">
+              Lekin admin Telegram xabarnomasida ogohlantirish: {order.telegramWarning}
+            </p>
+          </div>
+        )}
+
         {/* Eslatma */}
         <div className="flex items-start gap-2.5 rounded-2xl border border-sky-500/25 bg-sky-500/10 p-3.5 text-xs text-sky-200">
           <PhoneCall className="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />

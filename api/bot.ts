@@ -1,12 +1,12 @@
-import { getHeader, parseJsonBody, type ApiRequest, type ApiResponse } from './_lib/http';
-import { getSupabaseAdmin } from './_lib/supabaseAdmin';
+import { getHeader, parseJsonBody, type ApiRequest, type ApiResponse } from './_lib/http.js';
+import { getSupabaseAdmin } from './_lib/supabaseAdmin.js';
 import {
   answerCallbackQuery,
   editMessageReplyMarkup,
   escapeHtml,
   notifyCourierGroup,
   sendTelegramMessage,
-} from './_lib/telegram';
+} from './_lib/telegram.js';
 
 interface TelegramUpdate {
   message?: {

@@ -1,5 +1,5 @@
-import { Clock, MapPin, Store as StoreIcon } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Clock, MapPin, RefreshCw, Store as StoreIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CustomerLayout } from '../components/CustomerLayout';
 import { LoadingSpinner } from '../components/LoadingSpinner';
@@ -22,6 +22,12 @@ export function StorePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const retryLoad = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
+
   useEffect(() => {
     if (!slug) return;
     let cancelled = false;
@@ -41,9 +47,13 @@ export function StorePage() {
           setProducts(loadedProducts);
         }
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
-          setError("Do'kon ma'lumotlarini yuklab bo'lmadi.");
+          setError(
+            err instanceof Error && err.message
+              ? err.message
+              : "Do'kon ma'lumotlarini yuklab bo'lmadi.",
+          );
         }
       })
       .finally(() => {
@@ -53,7 +63,7 @@ export function StorePage() {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, reloadKey]);
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
@@ -81,12 +91,24 @@ export function StorePage() {
           <h2 className="mt-3 text-base font-bold">
             {error || "Do'kon topilmadi"}
           </h2>
-          <Link
-            to="/"
-            className="app-accent-btn mt-4 inline-flex h-10 items-center justify-center rounded-xl px-5 text-xs font-semibold"
-          >
-            Bosh sahifaga qaytish
-          </Link>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            {error && (
+              <button
+                type="button"
+                onClick={retryLoad}
+                className="app-accent-btn inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-5 text-xs font-semibold"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Qayta urinish
+              </button>
+            )}
+            <Link
+              to="/"
+              className="inline-flex h-10 items-center justify-center rounded-xl border app-border app-muted-surface px-5 text-xs font-semibold"
+            >
+              Bosh sahifaga qaytish
+            </Link>
+          </div>
         </div>
       </CustomerLayout>
     );

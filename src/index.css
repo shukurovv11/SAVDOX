@@ -14,8 +14,14 @@
   --danger: #ef4444;
   --success: #10b981;
   --warning: #f59e0b;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: calc(
+    max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) +
+      var(--tg-content-safe-area-inset-top, 0px)
+  );
+  --safe-bottom: calc(
+    max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px)) +
+      var(--tg-content-safe-area-inset-bottom, 0px)
+  );
 }
 
 @media (prefers-color-scheme: light) {
@@ -50,10 +56,13 @@ body,
 }
 
 body {
-  padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
+}
+
+.app-safe-header {
+  padding-top: var(--safe-top);
 }
 
 .app-surface {

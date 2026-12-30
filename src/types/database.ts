@@ -139,6 +139,8 @@ export interface CreateOrderResponse {
     unitPrice: number;
     qty: number;
   }>;
+  adminNotified?: boolean;
+  telegramWarning?: string;
 }
 
 export interface MerchantOrderGroup {

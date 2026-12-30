@@ -16,17 +16,37 @@ export function getDefaultSettings(): EffectiveSettings {
   };
 }
 
+const CATALOG_TIMEOUT_MS = 18_000;
+
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error(`${label} vaqti tugadi (${Math.round(ms / 1000)} soniya). Internet aloqasini tekshiring.`));
+    }, ms);
+    Promise.resolve(promise)
+      .then((value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      })
+      .catch((err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
 export async function fetchStores(): Promise<{ stores: Store[]; isDemo: boolean }> {
   if (!isSupabaseConfigured || !supabase) {
     return { stores: demoStores, isDemo: true };
   }
 
-  const { data, error } = await supabase
-    .from('stores')
-    .select('*')
-    .order('created_at', { ascending: true });
+  const { data, error } = await withTimeout(
+    supabase.from('stores').select('*').order('created_at', { ascending: true }),
+    CATALOG_TIMEOUT_MS,
+    "Do'konlarni yuklash",
+  );
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || "Do'konlarni yuklab bo'lmadi.");
   return { stores: (data ?? []) as Store[], isDemo: false };
 }
 
@@ -40,13 +60,13 @@ export async function fetchStoreBySlug(
     };
   }
 
-  const { data, error } = await supabase
-    .from('stores')
-    .select('*')
-    .eq('slug', slug)
-    .maybeSingle();
+  const { data, error } = await withTimeout(
+    supabase.from('stores').select('*').eq('slug', slug).maybeSingle(),
+    CATALOG_TIMEOUT_MS,
+    "Do'kon ma'lumotlarini yuklash",
+  );
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || "Do'kon ma'lumotlarini yuklab bo'lmadi.");
   return { store: (data as Store | null) ?? null, isDemo: false };
 }
 
@@ -68,8 +88,12 @@ export async function fetchProducts(storeId?: string): Promise<{ products: Produ
     query = query.eq('store_id', storeId);
   }
 
-  const { data, error } = await query;
-  if (error) throw error;
+  const { data, error } = await withTimeout(
+    query,
+    CATALOG_TIMEOUT_MS,
+    'Tovarlarni yuklash',
+  );
+  if (error) throw new Error(error.message || "Tovarlarni yuklab bo'lmadi.");
   return { products: (data ?? []) as Product[], isDemo: false };
 }
 
