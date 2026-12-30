@@ -84,6 +84,39 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
     return;
   }
 
+  // 1.1. Faqat admin uchun yopiq /admin komandasi
+  if (update.message?.text?.startsWith('/admin')) {
+    const chatId = update.message.chat.id;
+    const adminChatId = (process.env.ADMIN_CHAT_ID || '').trim().replace(/^["']|["']$/g, '');
+    const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+
+    if (!adminChatId || String(chatId) !== adminChatId) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    if (!appUrl.startsWith('https://')) {
+      await sendTelegramMessage(chatId, "APP_URL https:// bilan sozlanmagan.");
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    await sendTelegramMessage(
+      chatId,
+      [
+        '<b>⚙️ Admin boshqaruv paneli</b>',
+        "Tovarlar qo'shish/o'chirish, zakaslar, do'konlar va sozlamalarni boshqarish uchun quyidagi tugmani bosing.",
+      ].join('\n'),
+      [
+        [{ text: '🛠 Admin panelni ochish', web_app: { url: `${appUrl}/admin` } }],
+        [{ text: "🏪 Do'konchi kabineti", web_app: { url: `${appUrl}/merchant` } }],
+      ],
+    );
+
+    res.status(200).json({ ok: true });
+    return;
+  }
+
   // 2. Inline tugma bosilganda (callback_query)
   if (update.callback_query) {
     const cb = update.callback_query;

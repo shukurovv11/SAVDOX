@@ -2,6 +2,8 @@ import {
   ClipboardList,
   LogOut,
   MapPin,
+  Package,
+  Plus,
   RefreshCw,
   Save,
   Settings,
@@ -13,9 +15,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthLoginCard } from '../components/AuthLoginCard';
 import { LoadingSpinner } from '../components/LoadingSpinner';
+import { MerchantProductForm } from '../components/merchant/MerchantProductForm';
+import { MerchantProductsTab } from '../components/merchant/MerchantProductsTab';
 import { appConfig } from '../config/appConfig';
 import { useAppSettings } from '../hooks/useAppSettings';
 import { useAuth } from '../hooks/useAuth';
+import { useTelegram } from '../hooks/useTelegram';
 import {
   createStoreAdmin,
   fetchAllOrders,
@@ -24,11 +29,13 @@ import {
   updateOrderByAdmin,
   updateStoreAdmin,
 } from '../services/adminService';
+import { fetchStoreProducts } from '../services/merchantService';
 import { supabase } from '../services/supabaseClient';
 import type {
   EffectiveSettings,
   OrderStatus,
   OrderWithItems,
+  Product,
   Store,
   StoreType,
 } from '../types/database';
@@ -44,7 +51,7 @@ import {
 } from '../utils/format';
 import { playNewOrderSound } from '../utils/sound';
 
-type AdminTab = 'orders' | 'stores' | 'settings';
+type AdminTab = 'orders' | 'products' | 'stores' | 'settings';
 
 const statusOptions: OrderStatus[] = [
   'new',
@@ -56,12 +63,18 @@ const statusOptions: OrderStatus[] = [
 ];
 
 export function AdminPage() {
+  useTelegram();
   const { user, loading: authLoading, isAdmin, signIn, signOut } = useAuth();
   const { settings: currentSettings, refreshSettings } = useAppSettings();
 
   const [tab, setTab] = useState<AdminTab>('orders');
   const [orders, setOrders] = useState<OrderWithItems[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
+  const [selectedStoreId, setSelectedStoreId] = useState<string>('');
+  const [products, setProducts] = useState<Product[]>([]);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [showProductForm, setShowProductForm] = useState(false);
+  const [productsLoading, setProductsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState<OrderStatus | 'all'>('all');
   const [courierDrafts, setCourierDrafts] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -90,7 +103,28 @@ export function AdminPage() {
     ]);
     setOrders(allOrders);
     setStores(allStores);
+    setSelectedStoreId((prev) => prev || allStores[0]?.id || '');
   }, [user, isAdmin]);
+
+  const loadProducts = useCallback(async () => {
+    if (!user || !isAdmin || !selectedStoreId) {
+      setProducts([]);
+      return;
+    }
+    setProductsLoading(true);
+    try {
+      const list = await fetchStoreProducts(selectedStoreId);
+      setProducts(list);
+    } finally {
+      setProductsLoading(false);
+    }
+  }, [user, isAdmin, selectedStoreId]);
+
+  useEffect(() => {
+    if (tab === 'products' && selectedStoreId) {
+      void loadProducts();
+    }
+  }, [tab, selectedStoreId, loadProducts]);
 
   useEffect(() => {
     if (!user || !isAdmin) {
@@ -221,7 +255,10 @@ export function AdminPage() {
             </button>
             <button
               type="button"
-              onClick={() => void loadData()}
+              onClick={() => {
+                void loadData();
+                if (tab === 'products') void loadProducts();
+              }}
               className="flex h-8 w-8 items-center justify-center rounded-xl app-surface"
               aria-label="Yangilash"
             >
@@ -382,6 +419,72 @@ export function AdminPage() {
                   </div>
                 </div>
               ))
+            )}
+          </div>
+        ) : tab === 'products' ? (
+          <div className="space-y-3">
+            {stores.length === 0 ? (
+              <div className="rounded-3xl app-surface p-6 text-center text-xs app-text-muted">
+                Avval "Do'konlar" bo'limidan kamida bitta do'kon qo'shing.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={selectedStoreId}
+                    onChange={(e) => {
+                      setSelectedStoreId(e.target.value);
+                      setEditingProduct(null);
+                      setShowProductForm(false);
+                    }}
+                    className="h-10 min-w-0 flex-1 rounded-xl border app-border bg-[var(--card)] px-3 text-xs font-semibold outline-none"
+                  >
+                    {stores.map((store) => (
+                      <option key={store.id} value={store.id}>
+                        {store.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProduct(null);
+                      setShowProductForm((prev) => !prev);
+                    }}
+                    className="app-accent-btn flex h-10 shrink-0 items-center gap-1 rounded-xl px-3.5 text-xs font-bold"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{showProductForm ? "Ro'yxat" : 'Yangi tovar'}</span>
+                  </button>
+                </div>
+
+                {showProductForm ? (
+                  <MerchantProductForm
+                    storeId={selectedStoreId}
+                    editingProduct={editingProduct}
+                    onSaved={async () => {
+                      await loadProducts();
+                      setEditingProduct(null);
+                      setShowProductForm(false);
+                    }}
+                    onCancelEdit={() => {
+                      setEditingProduct(null);
+                      setShowProductForm(false);
+                    }}
+                  />
+                ) : productsLoading ? (
+                  <LoadingSpinner label="Tovarlar yuklanmoqda..." />
+                ) : (
+                  <MerchantProductsTab
+                    products={products}
+                    onRefresh={loadProducts}
+                    onEdit={(product) => {
+                      setEditingProduct(product);
+                      setShowProductForm(true);
+                    }}
+                  />
+                )}
+              </>
             )}
           </div>
         ) : tab === 'stores' ? (
@@ -588,7 +691,7 @@ export function AdminPage() {
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t app-border bg-[var(--bg)]/95 pb-[var(--safe-bottom)] backdrop-blur-md">
-        <div className="mx-auto grid h-16 max-w-2xl grid-cols-3">
+        <div className="mx-auto grid h-16 max-w-2xl grid-cols-4">
           <button
             type="button"
             onClick={() => {
@@ -602,10 +705,21 @@ export function AdminPage() {
             <ClipboardList className="h-5 w-5" />
             <span>Zakaslar</span>
             {newBadgeCount > 0 && (
-              <span className="absolute right-10 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+              <span className="absolute right-5 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
                 {newBadgeCount}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTab('products')}
+            className={`flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${
+              tab === 'products' ? 'text-orange-400' : 'app-text-muted'
+            }`}
+          >
+            <Package className="h-5 w-5" />
+            <span>Tovarlar</span>
           </button>
 
           <button
